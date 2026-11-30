@@ -30,6 +30,11 @@ th{background:#f1f5f9}
 .hide{display:none}
 .top{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px}
 .code{font-family:monospace;background:#e0e7ff;padding:2px 7px;border-radius:6px}
+.fil{background:#dbeafe;color:#1e40af;padding:2px 9px;border-radius:999px;font-size:12px;margin-right:4px;display:inline-block}
+.grp td{background:#e0e7ff;font-weight:bold;color:#1e3a8a}
+.checks{margin-bottom:10px}
+.checks label{display:inline-flex;align-items:center;gap:5px;margin:0 14px 6px 0}
+.checks input{width:auto;margin:0}
 </style>
 </head>
 <body>
@@ -64,6 +69,8 @@ th{background:#f1f5f9}
     <div id="premier" class="hide" style="margin-top:16px;border-top:1px solid #e2e8f0;padding-top:12px">
       <p style="margin-bottom:8px">Première utilisation : aucun professeur n’existe encore.</p>
       <input id="premNom" placeholder="Votre nom complet">
+      <p style="font-size:13px;margin:0 0 6px">Filières que vous enseignez :</p>
+      <div class="checks" id="premFil"></div>
       <button onclick="creerPremier()">Générer mon code professeur</button>
       <div class="moy" id="premCode"></div>
     </div>
@@ -74,6 +81,7 @@ th{background:#f1f5f9}
 <section id="etuPage" class="hide">
   <div class="card">
     <div class="top"><h2 id="etuNom"></h2><button class="sec" onclick="logout()">Déconnexion</button></div>
+    <p id="etuFil" style="margin-bottom:8px"></p>
     <table><thead><tr><th>Matière</th><th>Note /20</th><th>Coef.</th></tr></thead><tbody id="etuNotes"></tbody></table>
     <div class="moy" id="etuMoy"></div>
   </div>
@@ -83,17 +91,19 @@ th{background:#f1f5f9}
 <section id="profPage" class="hide">
   <div class="card">
     <div class="top"><h2>Espace professeur</h2><button class="sec" onclick="logout()">Déconnexion</button></div>
+    <p id="mesFil" style="margin-bottom:6px"></p>
     <h3>Ajouter un étudiant</h3>
-    <div class="row"><input id="newNom" placeholder="Nom complet de l’étudiant"><button onclick="addEtu()">Ajouter</button></div>
+    <div class="row"><input id="newNom" placeholder="Nom complet de l’étudiant"><select id="newFil"></select><button onclick="addEtu()">Ajouter</button></div>
     <p style="font-size:13px;color:#64748b">Un code d’entrée est généré automatiquement : donnez-le à l’étudiant.</p>
   </div>
   <div class="card">
-    <h3>Liste des étudiants</h3>
+    <h3>Liste des étudiants par filière</h3>
     <table><thead><tr><th>Nom</th><th>Code</th><th></th></tr></thead><tbody id="listeEtu"></tbody></table>
   </div>
   <div class="card" id="grille">
-    <h3>Saisie des notes de toute la classe</h3>
+    <h3>Saisie des notes par filière</h3>
     <div class="row">
+      <select id="gFil" onchange="renderGrille();prefillGrille()"></select>
       <input id="gMat" placeholder="Matière (ex : Mathématiques)" onchange="prefillGrille()">
       <input id="gCoef" type="number" min="1" value="1" placeholder="Coef.">
     </div>
@@ -113,8 +123,11 @@ th{background:#f1f5f9}
     <table><thead><tr><th>Matière</th><th>Note</th><th>Coef.</th><th></th></tr></thead><tbody id="notesSel"></tbody></table>
   </div>
   <div class="card">
-    <h3>Professeurs</h3>
-    <div class="row"><input id="newProf" placeholder="Nom du nouveau professeur"><button onclick="addProf()">Générer un code</button></div>
+    <h3>Professeurs par filière enseignée</h3>
+    <input id="newProf" placeholder="Nom du nouveau professeur">
+    <p style="font-size:13px;margin:0 0 6px">Filières enseignées :</p>
+    <div class="checks" id="newProfFil"></div>
+    <button onclick="addProf()">Générer un code</button>
     <table><thead><tr><th>Nom</th><th>Code</th><th></th></tr></thead><tbody id="listeProf"></tbody></table>
   </div>
 </section>
@@ -148,6 +161,18 @@ let selId = null;
 let profId = null; // professeur connecté
 let profs = [];
 
+/* Liste des filières : modifiez-la selon votre établissement */
+const FILIERES = ["Informatique", "Gestion", "Comptabilité", "Marketing", "Réseaux et télécoms"];
+const checks = id => { $(id).innerHTML = FILIERES.map(f => `<label><input type="checkbox" value="${esc(f)}"> ${esc(f)}</label>`).join(""); };
+const getChecks = id => [...$(id).querySelectorAll("input:checked")].map(i => i.value);
+checks("premFil"); checks("newProfFil");
+// filières du professeur connecté (un ancien professeur sans filière a accès à toutes)
+const mesFil = () => { const p = profs.find(x => x.id === profId); return p && p.filieres && p.filieres.length ? p.filieres : FILIERES; };
+function remplirSelects(){
+  const opts = mesFil().map(f => `<option>${esc(f)}</option>`).join("");
+  ["newFil","gFil"].forEach(id => { const el = $(id), v = el.value; el.innerHTML = opts; if(mesFil().includes(v)) el.value = v; });
+}
+
 const show = id => {
   ["accueil","etuLogin","profLogin","etuPage","profPage"].forEach(s => $(s).classList.add("hide"));
   $(id).classList.remove("hide");
@@ -172,6 +197,7 @@ window.loginEtu = async () => {
     if(snap.empty){ $("etuErr").textContent = "Code invalide."; return; }
     const e = snap.docs[0].data(), notes = e.notes || [];
     $("etuNom").textContent = "Bienvenue, " + e.nom;
+    $("etuFil").innerHTML = e.filiere ? `Filière : <span class="fil">${esc(e.filiere)}</span>` : "";
     $("etuNotes").innerHTML = notes.length
       ? notes.map(n => `<tr><td>${esc(n.mat)}</td><td>${n.note}</td><td>${n.coef}</td></tr>`).join("")
       : `<tr><td colspan="3">Aucune note pour le moment.</td></tr>`;
@@ -196,11 +222,11 @@ async function verifPremier(){
   try{ $("premier").classList.toggle("hide", !(await getDocs(query(colProf, limit(1)))).empty); }catch(e){}
 }
 window.creerPremier = async () => {
-  const nom = $("premNom").value.trim();
-  if(!nom) return;
+  const nom = $("premNom").value.trim(), filieres = getChecks("premFil");
+  if(!nom || !filieres.length){ $("profErr").textContent = "Indiquez votre nom et au moins une filière."; return; }
   try{
     const code = await codeUnique("PRF");
-    await addDoc(colProf, {nom, code});
+    await addDoc(colProf, {nom, code, filieres});
     $("premCode").innerHTML = `Votre code : <span class="code">${code}</span><p style="font-size:13px;font-weight:normal">Notez-le, puis connectez-vous avec.</p>`;
   }catch(err){ erreur("profErr", err); }
 };
@@ -225,9 +251,12 @@ async function codeUnique(prefix){
   }
 }
 window.addProf = async () => {
-  const nom = $("newProf").value.trim();
-  if(!nom) return;
-  try{ await addDoc(colProf, {nom, code: await codeUnique("PRF")}); $("newProf").value = ""; await charger(); }
+  const nom = $("newProf").value.trim(), filieres = getChecks("newProfFil");
+  if(!nom || !filieres.length){ alert("Indiquez le nom et au moins une filière."); return; }
+  try{
+    await addDoc(colProf, {nom, code: await codeUnique("PRF"), filieres});
+    $("newProf").value = ""; checks("newProfFil"); await charger();
+  }
   catch(err){ alert("Erreur : " + err.message); }
 };
 window.delProf = async id => {
@@ -236,14 +265,21 @@ window.delProf = async id => {
   await deleteDoc(doc(db, "professeurs", id)); await charger();
 };
 function renderProfs(){
-  $("listeProf").innerHTML = profs.map(p => `<tr><td>${esc(p.nom)}${p.id === profId ? " (vous)" : ""}</td><td><span class="code">${esc(p.code)}</span></td>
-    <td>${p.id === profId ? "" : `<button class="del" onclick="delProf('${p.id}')">Suppr.</button>`}</td></tr>`).join("");
+  const fp = p => p.filieres || [];
+  const ligne = p => `<tr><td>${esc(p.nom)}${p.id === profId ? " (vous)" : ""}</td><td><span class="code">${esc(p.code)}</span></td>
+    <td>${p.id === profId ? "" : `<button class="del" onclick="delProf('${p.id}')">Suppr.</button>`}</td></tr>`;
+  let h = "";
+  [...FILIERES, ""].forEach(f => {
+    const l = profs.filter(p => f ? fp(p).includes(f) : !fp(p).length);
+    if(l.length) h += `<tr class="grp"><td colspan="3">${esc(f || "Sans filière")}</td></tr>` + l.map(ligne).join("");
+  });
+  $("listeProf").innerHTML = h || `<tr><td colspan="3">Aucun professeur.</td></tr>`;
 }
 window.addEtu = async () => {
-  const nom = $("newNom").value.trim();
-  if(!nom) return;
+  const nom = $("newNom").value.trim(), filiere = $("newFil").value;
+  if(!nom || !filiere) return;
   try{
-    await addDoc(col, {nom, code: await codeUnique("ETU"), notes: []});
+    await addDoc(col, {nom, filiere, code: await codeUnique("ETU"), notes: []});
     $("newNom").value = ""; await charger();
   }catch(err){ alert("Erreur : " + err.message); }
 };
@@ -256,10 +292,19 @@ window.delEtu = async id => {
 window.choisir = id => { selId = id; renderNotes(); $("saisie").scrollIntoView({behavior:"smooth"}); };
 
 function renderListe(){
-  $("listeEtu").innerHTML = etus.length
-    ? etus.map(e => `<tr><td>${esc(e.nom)}</td><td><span class="code">${esc(e.code)}</span></td>
+  remplirSelects();
+  $("mesFil").innerHTML = "Vos filières : " + mesFil().map(f => `<span class="fil">${esc(f)}</span>`).join(" ");
+  const vis = etus.filter(e => !e.filiere || mesFil().includes(e.filiere));
+  let h = "";
+  [...mesFil(), ""].forEach(f => {
+    const l = vis.filter(e => (e.filiere || "") === f);
+    if(!l.length && !f) return;
+    h += `<tr class="grp"><td colspan="3">${esc(f || "Sans filière")} (${l.length})</td></tr>`;
+    h += l.length ? l.map(e => `<tr><td>${esc(e.nom)}</td><td><span class="code">${esc(e.code)}</span></td>
         <td><button onclick="choisir('${e.id}')">Notes</button> <button class="del" onclick="delEtu('${e.id}')">Suppr.</button></td></tr>`).join("")
-    : `<tr><td colspan="3">Aucun étudiant.</td></tr>`;
+      : `<tr><td colspan="3">Aucun étudiant.</td></tr>`;
+  });
+  $("listeEtu").innerHTML = h;
   renderNotes();
   renderGrille();
   renderProfs();
@@ -276,17 +321,19 @@ function renderNotes(){
     : `<tr><td colspan="4">Aucune note.</td></tr>`;
 }
 /* ---- Saisie par matière pour toute la classe ---- */
+const listGrille = () => etus.filter(e => e.filiere === $("gFil").value);
 function renderGrille(){
   const old = {};
   etus.forEach(e => { const i = $("g_" + e.id); if(i) old[e.id] = i.value; });
-  $("grilleBody").innerHTML = etus.length
-    ? etus.map(e => `<tr><td>${esc(e.nom)}</td><td><input id="g_${e.id}" type="number" min="0" max="20" step="0.25" style="margin:0;max-width:140px" value="${old[e.id] ?? ""}"></td></tr>`).join("")
-    : `<tr><td colspan="2">Ajoutez d’abord des étudiants.</td></tr>`;
+  const L = listGrille();
+  $("grilleBody").innerHTML = L.length
+    ? L.map(e => `<tr><td>${esc(e.nom)}</td><td><input id="g_${e.id}" type="number" min="0" max="20" step="0.25" style="margin:0;max-width:140px" value="${old[e.id] ?? ""}"></td></tr>`).join("")
+    : `<tr><td colspan="2">Aucun étudiant dans cette filière.</td></tr>`;
 }
 window.renderGrille = renderGrille;
 window.prefillGrille = () => {
   const mat = $("gMat").value.trim().toLowerCase();
-  etus.forEach(e => {
+  listGrille().forEach(e => {
     const n = (e.notes || []).find(x => x.mat.toLowerCase() === mat);
     const i = $("g_" + e.id);
     if(i) i.value = n ? n.note : "";
@@ -298,7 +345,7 @@ window.saveGrille = async () => {
   msg.style.color = "#dc2626";
   if(!mat){ msg.textContent = "Indiquez la matière."; return; }
   const maj = [];
-  for(const e of etus){
+  for(const e of listGrille()){
     const v = $("g_" + e.id).value.trim();
     if(v === "") continue;
     const note = parseFloat(v);
