@@ -1,0 +1,9 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // etudiants : { nom, code (ETU-xxxxxx), notes: [{mat, note, coef}] }
+    match /etudiants/{id}   { allow read, write: if true; }
+    // professeurs : { nom, code (PRF-xxxxxx) }
+    match /professeurs/{id} { allow read, write: if true; }
+  }
+}
