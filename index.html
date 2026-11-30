@@ -48,7 +48,7 @@ th{background:#f1f5f9}
 <section id="etuLogin" class="hide">
   <div class="card" style="max-width:420px;margin:auto">
     <h2>Connexion étudiant</h2>
-    <input id="etuCode" placeholder="Votre code d’entrée (ex : ETU-1234)" onkeydown="if(event.key==='Enter')loginEtu()">
+    <input id="etuCode" placeholder="Votre code d’entrée (ex : ETU-K7M2QX)" onkeydown="if(event.key==='Enter')loginEtu()">
     <div class="err" id="etuErr"></div>
     <div class="row"><button onclick="loginEtu()">Se connecter</button><button class="sec" onclick="show('accueil')">Retour</button></div>
   </div>
@@ -61,6 +61,12 @@ th{background:#f1f5f9}
     <input id="profCode" type="password" placeholder="Code d’entrée professeur" onkeydown="if(event.key==='Enter')loginProf()">
     <div class="err" id="profErr"></div>
     <div class="row"><button onclick="loginProf()">Se connecter</button><button class="sec" onclick="show('accueil')">Retour</button></div>
+    <div id="premier" class="hide" style="margin-top:16px;border-top:1px solid #e2e8f0;padding-top:12px">
+      <p style="margin-bottom:8px">Première utilisation : aucun professeur n’existe encore.</p>
+      <input id="premNom" placeholder="Votre nom complet">
+      <button onclick="creerPremier()">Générer mon code professeur</button>
+      <div class="moy" id="premCode"></div>
+    </div>
   </div>
 </section>
 
@@ -106,42 +112,51 @@ th{background:#f1f5f9}
     <div class="err" id="noteErr"></div>
     <table><thead><tr><th>Matière</th><th>Note</th><th>Coef.</th><th></th></tr></thead><tbody id="notesSel"></tbody></table>
   </div>
+  <div class="card">
+    <h3>Professeurs</h3>
+    <div class="row"><input id="newProf" placeholder="Nom du nouveau professeur"><button onclick="addProf()">Générer un code</button></div>
+    <table><thead><tr><th>Nom</th><th>Code</th><th></th></tr></thead><tbody id="listeProf"></tbody></table>
+  </div>
 </section>
 
 </main>
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
-import { getFirestore, collection, addDoc, getDocs, updateDoc, deleteDoc, doc, query, where }
+import { getFirestore, collection, addDoc, getDocs, updateDoc, deleteDoc, doc, query, where, limit }
   from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
 /* 1) COLLEZ ICI LA CONFIGURATION DE VOTRE PROJET FIREBASE */
 const firebaseConfig = {
   apiKey: "AIzaSyBrKnU0WNJW_ZDmJfi9PHFdJMIIGdJDRTU",
   authDomain: "concordet-test.firebaseapp.com",
+  databaseURL: "https://concordet-test-default-rtdb.firebaseio.com",
   projectId: "concordet-test",
   storageBucket: "concordet-test.firebasestorage.app",
   messagingSenderId: "1089332787053",
   appId: "1:1089332787053:web:d2b31c5bbaaca8c5e64c64",
   measurementId: "G-ERF5Q1H38C"
 };
-const PROF_CODE = "PROF2026"; // code d’entrée du professeur (à modifier)
 
 const db = getFirestore(initializeApp(firebaseConfig));
 const col = collection(db, "etudiants");
+const colProf = collection(db, "professeurs");
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 let etus = [];     // liste locale des étudiants (vue professeur)
 let selId = null;
+let profId = null; // professeur connecté
+let profs = [];
 
 const show = id => {
   ["accueil","etuLogin","profLogin","etuPage","profPage"].forEach(s => $(s).classList.add("hide"));
   $(id).classList.remove("hide");
+  if(id === "profLogin") verifPremier();
   ["etuErr","profErr"].forEach(e => $(e).textContent = "");
 };
 const erreur = (el, e) => { console.error(e); $(el).textContent = "Erreur de connexion à la base de données (vérifiez la configuration Firebase)."; };
 window.show = show;
-window.logout = () => { selId = null; $("etuCode").value = ""; $("profCode").value = ""; show("accueil"); };
+window.logout = () => { selId = null; profId = null; $("etuCode").value = ""; $("profCode").value = ""; show("accueil"); };
 
 function moyenne(notes){
   const tc = notes.reduce((s,n) => s + n.coef, 0);
@@ -168,25 +183,67 @@ window.loginEtu = async () => {
 
 /* ---------- Professeur ---------- */
 window.loginProf = async () => {
-  if($("profCode").value !== PROF_CODE){ $("profErr").textContent = "Code invalide."; return; }
-  try{ await charger(); show("profPage"); }catch(err){ erreur("profErr", err); }
+  const code = $("profCode").value.trim().toUpperCase();
+  if(!code) return;
+  try{
+    const snap = await getDocs(query(colProf, where("code","==",code)));
+    if(snap.empty){ $("profErr").textContent = "Code invalide."; return; }
+    profId = snap.docs[0].id;
+    await charger(); show("profPage");
+  }catch(err){ erreur("profErr", err); }
+};
+async function verifPremier(){
+  try{ $("premier").classList.toggle("hide", !(await getDocs(query(colProf, limit(1)))).empty); }catch(e){}
+}
+window.creerPremier = async () => {
+  const nom = $("premNom").value.trim();
+  if(!nom) return;
+  try{
+    const code = await codeUnique("PRF");
+    await addDoc(colProf, {nom, code});
+    $("premCode").innerHTML = `Votre code : <span class="code">${code}</span><p style="font-size:13px;font-weight:normal">Notez-le, puis connectez-vous avec.</p>`;
+  }catch(err){ erreur("profErr", err); }
 };
 async function charger(){
   const snap = await getDocs(col);
   etus = snap.docs.map(d => ({id: d.id, ...d.data()})).sort((a,b) => a.nom.localeCompare(b.nom));
+  const sp = await getDocs(colProf);
+  profs = sp.docs.map(d => ({id: d.id, ...d.data()})).sort((a,b) => a.nom.localeCompare(b.nom));
   renderListe();
 }
-async function codeUnique(){
+/* Génération automatique des codes (ETU-xxxxxx pour les étudiants, PRF-xxxxxx pour les professeurs) */
+function genCode(prefix){
+  const A = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const r = crypto.getRandomValues(new Uint8Array(6));
+  return prefix + "-" + Array.from(r, x => A[x % A.length]).join("");
+}
+async function codeUnique(prefix){
   for(;;){
-    const c = "ETU-" + Math.floor(1000 + Math.random()*9000);
-    if((await getDocs(query(col, where("code","==",c)))).empty) return c;
+    const c = genCode(prefix);
+    const [a, b] = await Promise.all([getDocs(query(col, where("code","==",c))), getDocs(query(colProf, where("code","==",c)))]);
+    if(a.empty && b.empty) return c;
   }
+}
+window.addProf = async () => {
+  const nom = $("newProf").value.trim();
+  if(!nom) return;
+  try{ await addDoc(colProf, {nom, code: await codeUnique("PRF")}); $("newProf").value = ""; await charger(); }
+  catch(err){ alert("Erreur : " + err.message); }
+};
+window.delProf = async id => {
+  if(id === profId || profs.length < 2) return;
+  if(!confirm("Supprimer ce professeur ?")) return;
+  await deleteDoc(doc(db, "professeurs", id)); await charger();
+};
+function renderProfs(){
+  $("listeProf").innerHTML = profs.map(p => `<tr><td>${esc(p.nom)}${p.id === profId ? " (vous)" : ""}</td><td><span class="code">${esc(p.code)}</span></td>
+    <td>${p.id === profId ? "" : `<button class="del" onclick="delProf('${p.id}')">Suppr.</button>`}</td></tr>`).join("");
 }
 window.addEtu = async () => {
   const nom = $("newNom").value.trim();
   if(!nom) return;
   try{
-    await addDoc(col, {nom, code: await codeUnique(), notes: []});
+    await addDoc(col, {nom, code: await codeUnique("ETU"), notes: []});
     $("newNom").value = ""; await charger();
   }catch(err){ alert("Erreur : " + err.message); }
 };
@@ -205,6 +262,7 @@ function renderListe(){
     : `<tr><td colspan="3">Aucun étudiant.</td></tr>`;
   renderNotes();
   renderGrille();
+  renderProfs();
 }
 function renderNotes(){
   const e = etus.find(x => x.id === selId);
