@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Portail des notes</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:Arial,Helvetica,sans-serif;background:#eef2f7;color:#1f2937;min-height:100vh}
+header{background:#1e3a8a;color:#fff;padding:18px;text-align:center}
+main{max-width:900px;margin:24px auto;padding:0 14px}
+.cards{display:flex;gap:16px;flex-wrap:wrap}
+.card{background:#fff;border-radius:12px;padding:22px;box-shadow:0 2px 8px rgba(0,0,0,.08);margin-bottom:16px}
+.cards .card{flex:1;min-width:250px;text-align:center}
+h2{margin-bottom:12px;color:#1e3a8a}
+h3{margin:14px 0 8px}
+input,select{padding:10px;border:1px solid #cbd5e1;border-radius:8px;font-size:15px;width:100%;margin-bottom:10px}
+button{background:#2563eb;color:#fff;border:0;border-radius:8px;padding:10px 16px;font-size:15px;cursor:pointer}
+button:hover{background:#1d4ed8}
+button.sec{background:#64748b}
+button.del{background:#dc2626;padding:5px 10px;font-size:13px}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.row>*{flex:1;min-width:110px}
+table{width:100%;border-collapse:collapse;margin-top:8px}
+th,td{padding:9px;border-bottom:1px solid #e2e8f0;text-align:left}
+th{background:#f1f5f9}
+.err{color:#dc2626;margin-bottom:8px;min-height:18px}
+.moy{font-size:20px;font-weight:bold;margin-top:12px}
+.ok{color:#16a34a}.ko{color:#dc2626}
+.hide{display:none}
+.top{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+.code{font-family:monospace;background:#e0e7ff;padding:2px 7px;border-radius:6px}
+</style>
+</head>
+<body>
+<header><h1>Portail des notes</h1></header>
+<main>
+
+<!-- ACCUEIL -->
+<section id="accueil">
+  <div class="cards">
+    <div class="card"><h2>Espace étudiant</h2><p style="margin-bottom:14px">Consultez vos notes avec votre code d’entrée.</p><button onclick="show('etuLogin')">Entrer</button></div>
+    <div class="card"><h2>Espace professeur</h2><p style="margin-bottom:14px">Gérez les étudiants et saisissez les notes.</p><button onclick="show('profLogin')">Entrer</button></div>
+  </div>
+</section>
+
+<!-- CONNEXION ÉTUDIANT -->
+<section id="etuLogin" class="hide">
+  <div class="card" style="max-width:420px;margin:auto">
+    <h2>Connexion étudiant</h2>
+    <input id="etuCode" placeholder="Votre code d’entrée (ex : ETU-1234)" onkeydown="if(event.key==='Enter')loginEtu()">
+    <div class="err" id="etuErr"></div>
+    <div class="row"><button onclick="loginEtu()">Se connecter</button><button class="sec" onclick="show('accueil')">Retour</button></div>
+  </div>
+</section>
+
+<!-- CONNEXION PROFESSEUR -->
+<section id="profLogin" class="hide">
+  <div class="card" style="max-width:420px;margin:auto">
+    <h2>Connexion professeur</h2>
+    <input id="profCode" type="password" placeholder="Code d’entrée professeur" onkeydown="if(event.key==='Enter')loginProf()">
+    <div class="err" id="profErr"></div>
+    <div class="row"><button onclick="loginProf()">Se connecter</button><button class="sec" onclick="show('accueil')">Retour</button></div>
+  </div>
+</section>
+
+<!-- PAGE ÉTUDIANT -->
+<section id="etuPage" class="hide">
+  <div class="card">
+    <div class="top"><h2 id="etuNom"></h2><button class="sec" onclick="logout()">Déconnexion</button></div>
+    <table><thead><tr><th>Matière</th><th>Note /20</th><th>Coef.</th></tr></thead><tbody id="etuNotes"></tbody></table>
+    <div class="moy" id="etuMoy"></div>
+  </div>
+</section>
+
+<!-- PAGE PROFESSEUR -->
+<section id="profPage" class="hide">
+  <div class="card">
+    <div class="top"><h2>Espace professeur</h2><button class="sec" onclick="logout()">Déconnexion</button></div>
+    <h3>Ajouter un étudiant</h3>
+    <div class="row"><input id="newNom" placeholder="Nom complet de l’étudiant"><button onclick="addEtu()">Ajouter</button></div>
+    <p style="font-size:13px;color:#64748b">Un code d’entrée est généré automatiquement : donnez-le à l’étudiant.</p>
+  </div>
+  <div class="card">
+    <h3>Liste des étudiants</h3>
+    <table><thead><tr><th>Nom</th><th>Code</th><th></th></tr></thead><tbody id="listeEtu"></tbody></table>
+  </div>
+  <div class="card" id="grille">
+    <h3>Saisie des notes de toute la classe</h3>
+    <div class="row">
+      <input id="gMat" placeholder="Matière (ex : Mathématiques)" onchange="prefillGrille()">
+      <input id="gCoef" type="number" min="1" value="1" placeholder="Coef.">
+    </div>
+    <table><thead><tr><th>Étudiant</th><th>Note /20</th></tr></thead><tbody id="grilleBody"></tbody></table>
+    <div class="err" id="gErr"></div>
+    <button onclick="saveGrille()">Enregistrer toutes les notes</button>
+  </div>
+  <div class="card hide" id="saisie">
+    <h3>Notes de <span id="selNom"></span></h3>
+    <div class="row">
+      <input id="mat" placeholder="Matière">
+      <input id="note" type="number" min="0" max="20" step="0.25" placeholder="Note /20">
+      <input id="coef" type="number" min="1" value="1" placeholder="Coef.">
+      <button onclick="addNote()">Enregistrer</button>
+    </div>
+    <div class="err" id="noteErr"></div>
+    <table><thead><tr><th>Matière</th><th>Note</th><th>Coef.</th><th></th></tr></thead><tbody id="notesSel"></tbody></table>
+  </div>
+</section>
+
+</main>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+import { getFirestore, collection, addDoc, getDocs, updateDoc, deleteDoc, doc, query, where }
+  from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+
+/* 1) COLLEZ ICI LA CONFIGURATION DE VOTRE PROJET FIREBASE */
+const firebaseConfig = {
+  apiKey: "AIzaSyBrKnU0WNJW_ZDmJfi9PHFdJMIIGdJDRTU",
+  authDomain: "concordet-test.firebaseapp.com",
+  projectId: "concordet-test",
+  storageBucket: "concordet-test.firebasestorage.app",
+  messagingSenderId: "1089332787053",
+  appId: "1:1089332787053:web:d2b31c5bbaaca8c5e64c64",
+  measurementId: "G-ERF5Q1H38C"
+};
+const PROF_CODE = "PROF2026"; // code d’entrée du professeur (à modifier)
+
+const db = getFirestore(initializeApp(firebaseConfig));
+const col = collection(db, "etudiants");
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let etus = [];     // liste locale des étudiants (vue professeur)
+let selId = null;
+
+const show = id => {
+  ["accueil","etuLogin","profLogin","etuPage","profPage"].forEach(s => $(s).classList.add("hide"));
+  $(id).classList.remove("hide");
+  ["etuErr","profErr"].forEach(e => $(e).textContent = "");
+};
+const erreur = (el, e) => { console.error(e); $(el).textContent = "Erreur de connexion à la base de données (vérifiez la configuration Firebase)."; };
+window.show = show;
+window.logout = () => { selId = null; $("etuCode").value = ""; $("profCode").value = ""; show("accueil"); };
+
+function moyenne(notes){
+  const tc = notes.reduce((s,n) => s + n.coef, 0);
+  return tc ? notes.reduce((s,n) => s + n.note*n.coef, 0) / tc : null;
+}
+
+/* ---------- Étudiant ---------- */
+window.loginEtu = async () => {
+  const code = $("etuCode").value.trim().toUpperCase();
+  if(!code) return;
+  try{
+    const snap = await getDocs(query(col, where("code","==",code)));
+    if(snap.empty){ $("etuErr").textContent = "Code invalide."; return; }
+    const e = snap.docs[0].data(), notes = e.notes || [];
+    $("etuNom").textContent = "Bienvenue, " + e.nom;
+    $("etuNotes").innerHTML = notes.length
+      ? notes.map(n => `<tr><td>${esc(n.mat)}</td><td>${n.note}</td><td>${n.coef}</td></tr>`).join("")
+      : `<tr><td colspan="3">Aucune note pour le moment.</td></tr>`;
+    const m = moyenne(notes);
+    $("etuMoy").innerHTML = m === null ? "" : `Moyenne générale : <span class="${m>=10?'ok':'ko'}">${m.toFixed(2)} / 20</span>`;
+    show("etuPage");
+  }catch(err){ erreur("etuErr", err); }
+};
+
+/* ---------- Professeur ---------- */
+window.loginProf = async () => {
+  if($("profCode").value !== PROF_CODE){ $("profErr").textContent = "Code invalide."; return; }
+  try{ await charger(); show("profPage"); }catch(err){ erreur("profErr", err); }
+};
+async function charger(){
+  const snap = await getDocs(col);
+  etus = snap.docs.map(d => ({id: d.id, ...d.data()})).sort((a,b) => a.nom.localeCompare(b.nom));
+  renderListe();
+}
+async function codeUnique(){
+  for(;;){
+    const c = "ETU-" + Math.floor(1000 + Math.random()*9000);
+    if((await getDocs(query(col, where("code","==",c)))).empty) return c;
+  }
+}
+window.addEtu = async () => {
+  const nom = $("newNom").value.trim();
+  if(!nom) return;
+  try{
+    await addDoc(col, {nom, code: await codeUnique(), notes: []});
+    $("newNom").value = ""; await charger();
+  }catch(err){ alert("Erreur : " + err.message); }
+};
+window.delEtu = async id => {
+  if(!confirm("Supprimer cet étudiant et ses notes ?")) return;
+  await deleteDoc(doc(db, "etudiants", id));
+  if(selId === id) selId = null;
+  await charger();
+};
+window.choisir = id => { selId = id; renderNotes(); $("saisie").scrollIntoView({behavior:"smooth"}); };
+
+function renderListe(){
+  $("listeEtu").innerHTML = etus.length
+    ? etus.map(e => `<tr><td>${esc(e.nom)}</td><td><span class="code">${esc(e.code)}</span></td>
+        <td><button onclick="choisir('${e.id}')">Notes</button> <button class="del" onclick="delEtu('${e.id}')">Suppr.</button></td></tr>`).join("")
+    : `<tr><td colspan="3">Aucun étudiant.</td></tr>`;
+  renderNotes();
+  renderGrille();
+}
+function renderNotes(){
+  const e = etus.find(x => x.id === selId);
+  $("saisie").classList.toggle("hide", !e);
+  if(!e) return;
+  $("selNom").textContent = e.nom;
+  const notes = e.notes || [];
+  $("notesSel").innerHTML = notes.length
+    ? notes.map((n,i) => `<tr><td>${esc(n.mat)}</td><td>${n.note}</td><td>${n.coef}</td>
+        <td><button class="del" onclick="delNote(${i})">Suppr.</button></td></tr>`).join("")
+    : `<tr><td colspan="4">Aucune note.</td></tr>`;
+}
+/* ---- Saisie par matière pour toute la classe ---- */
+function renderGrille(){
+  const old = {};
+  etus.forEach(e => { const i = $("g_" + e.id); if(i) old[e.id] = i.value; });
+  $("grilleBody").innerHTML = etus.length
+    ? etus.map(e => `<tr><td>${esc(e.nom)}</td><td><input id="g_${e.id}" type="number" min="0" max="20" step="0.25" style="margin:0;max-width:140px" value="${old[e.id] ?? ""}"></td></tr>`).join("")
+    : `<tr><td colspan="2">Ajoutez d’abord des étudiants.</td></tr>`;
+}
+window.renderGrille = renderGrille;
+window.prefillGrille = () => {
+  const mat = $("gMat").value.trim().toLowerCase();
+  etus.forEach(e => {
+    const n = (e.notes || []).find(x => x.mat.toLowerCase() === mat);
+    const i = $("g_" + e.id);
+    if(i) i.value = n ? n.note : "";
+    if(n && mat) $("gCoef").value = n.coef;
+  });
+};
+window.saveGrille = async () => {
+  const mat = $("gMat").value.trim(), coef = parseFloat($("gCoef").value) || 1, msg = $("gErr");
+  msg.style.color = "#dc2626";
+  if(!mat){ msg.textContent = "Indiquez la matière."; return; }
+  const maj = [];
+  for(const e of etus){
+    const v = $("g_" + e.id).value.trim();
+    if(v === "") continue;
+    const note = parseFloat(v);
+    if(isNaN(note) || note < 0 || note > 20){ msg.textContent = "Note invalide pour " + e.nom + " (0 à 20)."; return; }
+    e.notes = e.notes || [];
+    const ex = e.notes.find(n => n.mat.toLowerCase() === mat.toLowerCase());
+    if(ex){ ex.note = note; ex.coef = coef; } else e.notes.push({mat, note, coef});
+    maj.push(e);
+  }
+  if(!maj.length){ msg.textContent = "Saisissez au moins une note."; return; }
+  try{
+    await Promise.all(maj.map(e => updateDoc(doc(db, "etudiants", e.id), {notes: e.notes})));
+    msg.style.color = "#16a34a";
+    msg.textContent = maj.length + " note(s) enregistrée(s) en " + mat + ".";
+    renderNotes();
+  }catch(err){ msg.textContent = "Erreur d’enregistrement : " + err.message; }
+};
+
+async function sauver(e){ await updateDoc(doc(db, "etudiants", e.id), {notes: e.notes}); renderNotes(); }
+window.addNote = async () => {
+  const e = etus.find(x => x.id === selId);
+  const mat = $("mat").value.trim(), note = parseFloat($("note").value), coef = parseFloat($("coef").value) || 1;
+  if(!e) return;
+  if(!mat || isNaN(note) || note < 0 || note > 20){ $("noteErr").textContent = "Matière et note valide (0 à 20) requises."; return; }
+  $("noteErr").textContent = "";
+  e.notes = e.notes || [];
+  const ex = e.notes.find(n => n.mat.toLowerCase() === mat.toLowerCase());
+  if(ex){ ex.note = note; ex.coef = coef; } else e.notes.push({mat, note, coef});
+  try{ await sauver(e); $("mat").value = ""; $("note").value = ""; $("coef").value = 1; }
+  catch(err){ $("noteErr").textContent = "Erreur d’enregistrement : " + err.message; }
+};
+window.delNote = async i => { const e = etus.find(x => x.id === selId); e.notes.splice(i,1); await sauver(e); };
+</script>
+</body>
+</html>
